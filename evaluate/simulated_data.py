@@ -1,8 +1,106 @@
 import numpy as np
 import pandas as pd
 
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+
+from scipy.optimize import brentq
 from scipy.special import expit
 from scipy.stats import gengamma
+
+
+LEGACY_DESIGN = "logit_v1"
+LOGMEAN_DESIGN = "logmean_v2"
+CALIBRATION_SEED = 20260901
+CALIBRATION_SIZE = 200_000
+REFERENCE_INTERCEPTS = {
+    1: 0.15, 2: 0.60, 3: 0.10,
+    4: -0.232065875712158, 5: -1.356859019137574,
+}
+
+
+def simulation_protocol():
+    """Identify the new generator independently of any fitted model or sample."""
+    protocol = {
+        "simulation_design": LOGMEAN_DESIGN,
+        "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "calibration_seed": CALIBRATION_SEED,
+        "calibration_size": CALIBRATION_SIZE,
+        "calibration_target": (
+            "legacy-logistic mean on fixed calibration covariates for methods 1-3; "
+            "0.45 for methods 4-5"
+        ),
+        "reference_intercepts": {str(key): value for key, value in REFERENCE_INTERCEPTS.items()},
+        "predictor": "log(theta) = -historical_score - calibrated_intercept_shift",
+    }
+    encoded = json.dumps(protocol, sort_keys=True, separators=(",", ":"))
+    return {**protocol, "protocol_id": hashlib.sha256(encoded.encode()).hexdigest()}
+
+
+def _count_parameters(distribution, phi):
+    distribution = str(distribution).strip().lower()
+    if distribution in {"nb", "negative-binomial", "negative binomial"}:
+        distribution = "negative_binomial"
+    if distribution == "poisson":
+        return distribution, None
+    if distribution != "negative_binomial":
+        raise ValueError("logmean_v2 requires Poisson or negative-binomial counts.")
+    if phi is None or not np.isfinite(phi) or phi <= 0:
+        raise ValueError("phi must be finite and > 0.")
+    return distribution, float(phi)
+
+
+def _cure_from_eta(eta, distribution, phi):
+    eta = np.asarray(eta, dtype=float)
+    if distribution == "poisson":
+        return np.exp(-np.exp(eta))
+    return np.exp(-np.logaddexp(0.0, np.log(phi) + eta) / phi)
+
+
+@lru_cache(maxsize=None)
+def _calibration(method, distribution, phi):
+    # This sample is fixed, independent of every pilot/final replication, and
+    # identical across count laws. Never calibrate on the generated study rows.
+    rng = np.random.default_rng(CALIBRATION_SEED)
+    dimension = 2 if method in {1, 2, 3} else 4
+    coordinates = [rng.uniform(-1.0, 1.0, CALIBRATION_SIZE) for _ in range(dimension)]
+    score = cure_linear_predictor(*coordinates[:2], method, *coordinates[2:])
+    target = float(np.mean(expit(score))) if method in {1, 2, 3} else 0.45
+
+    def difference(shift):
+        return float(np.mean(_cure_from_eta(-score - shift, distribution, phi))) - target
+
+    shift = float(brentq(difference, -40.0, 40.0, xtol=1e-12))
+    return {
+        "simulation_design": LOGMEAN_DESIGN,
+        "method": method,
+        "distribution": distribution,
+        "phi": phi,
+        "calibration_seed": CALIBRATION_SEED,
+        "calibration_size": CALIBRATION_SIZE,
+        "target_mean_cure": target,
+        "calibrated_mean_cure": difference(shift) + target,
+        "intercept_shift": shift,
+        "score_intercept": REFERENCE_INTERCEPTS[method] + shift,
+        "eta_intercept": -REFERENCE_INTERCEPTS[method] - shift,
+    }
+
+
+def simulation_parameters(method, distribution="poisson", phi=0.25):
+    """Return the fixed, count-specific intercept calibration for a scenario."""
+    if method not in REFERENCE_INTERCEPTS:
+        raise ValueError("method must be 1, 2, 3, 4, or 5")
+    distribution, phi = _count_parameters(distribution, phi)
+    return dict(_calibration(method, distribution, phi))
+
+
+def latent_linear_predictor(x1, x2, method, x3=None, x4=None, *,
+                            distribution="poisson", phi=0.25):
+    """The true log latent-count mean in the logmean_v2 design."""
+    settings = simulation_parameters(method, distribution, phi)
+    return -cure_linear_predictor(x1, x2, method, x3, x4) - settings["intercept_shift"]
 
 
 def cure_linear_predictor(
@@ -12,6 +110,7 @@ def cure_linear_predictor(
     x3=None,
     x4=None,
 ):
+    """Historical geometric score, originally used as logit(cure), not log(theta)."""
 
     if method == 1:
         return 0.15 - 1.00 * x1 + 0.75 * x2
@@ -47,7 +146,20 @@ def cure_probability(
     method,
     x3=None,
     x4=None,
+    *,
+    design=LEGACY_DESIGN,
+    distribution="poisson",
+    phi=0.25,
 ):
+    """Evaluate cure under a declared design; preserve historical callers by default."""
+    if design == LOGMEAN_DESIGN:
+        distribution, phi = _count_parameters(distribution, phi)
+        eta = latent_linear_predictor(
+            x1, x2, method, x3, x4, distribution=distribution, phi=phi,
+        )
+        return _cure_from_eta(eta, distribution, phi)
+    if design != LEGACY_DESIGN:
+        raise ValueError(f"Unknown simulation design: {design!r}.")
 
     eta = cure_linear_predictor(
         x1=x1,
@@ -92,7 +204,14 @@ def simulate_pcm(
     K_bin=2,
     censor_mean=3.5,
     seed=None,
+    *,
+    design=LEGACY_DESIGN,
 ):
+    """Simulate an improper promotion-time distribution under the declared design.
+
+    In logmean_v2, eta_true is log(theta). Historical logit_v1 callers retain
+    their original data and eta_true convention, including robustness workflows.
+    """
 
     if (
         not isinstance(
@@ -222,19 +341,24 @@ def simulate_pcm(
         x4=x4,
     )
 
+    if design == LOGMEAN_DESIGN:
+        eta_true = latent_linear_predictor(
+            x1, x2, method, x3, x4, distribution=distribution, phi=phi,
+        )
+
     p_cure = cure_probability(
         x1=x1,
         x2=x2,
         method=method,
         x3=x3,
         x4=x4,
+        design=design,
+        distribution=distribution,
+        phi=phi,
     )
 
-    p_cure = np.clip(
-        p_cure,
-        1e-12,
-        1.0 - 1e-12,
-    )
+    if design == LEGACY_DESIGN:
+        p_cure = np.clip(p_cure, 1e-12, 1.0 - 1e-12)
 
     pi_x = 1.0 - p_cure
 
@@ -242,10 +366,10 @@ def simulate_pcm(
     theta_star = None
 
     if distribution == "poisson":
-        theta = -np.log(p_cure)
+        theta = np.exp(eta_true) if design == LOGMEAN_DESIGN else -np.log(p_cure)
 
     elif distribution == "negative_binomial":
-        theta = (p_cure ** (-phi) - 1.0) / phi
+        theta = np.exp(eta_true) if design == LOGMEAN_DESIGN else (p_cure ** (-phi) - 1.0) / phi
 
     elif distribution in {
         "binomial",
@@ -352,6 +476,7 @@ def simulate_pcm(
         "distribution": distribution,
         "method": method,
         "seed": seed,
+        "simulation_design": design,
     }
 
     if method in {
@@ -363,6 +488,7 @@ def simulate_pcm(
 
     if theta is not None:
         data["theta"] = theta
+        data["log_theta_true"] = np.log(theta)
     if theta_star is not None:
         data["theta_star"] = theta_star
     if distribution == "negative_binomial":

@@ -18,9 +18,15 @@ from matplotlib.lines import Line2D
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PROJECT_ROOT / "data" / "results"
+if __package__:
+    from .simulation_paths import RESULTS_DIR, FIGURES_DIR
+else:
+    from simulation_paths import RESULTS_DIR, FIGURES_DIR
+from evaluate.simulated_data import (
+    cure_probability, LOGMEAN_DESIGN, simulation_parameters, simulation_protocol,
+)
+
 DIAGNOSTICS_DIR = RESULTS_DIR / "diagnostics"
-FIGURES_DIR = PROJECT_ROOT / "figures" / "review"
 PDF_FILE = FIGURES_DIR / "simulation_cure_surface_recovery.pdf"
 PNG_FILE = FIGURES_DIR / "simulation_cure_surface_recovery.png"
 
@@ -71,28 +77,11 @@ PREDICTION_ALIASES = (
 )
 
 
-def expit(z):
-    """Numerically stable logistic function for the generating surfaces."""
-    z = np.asarray(z, dtype=np.float64)
-    out = np.empty_like(z)
-    positive = z >= 0.0
-    out[positive] = 1.0 / (1.0 + np.exp(-z[positive]))
-    ez = np.exp(z[~positive])
-    out[~positive] = ez / (1.0 + ez)
-    return out
-
-
 def true_cure_surface(surface, x1, x2):
-    """The primary mechanisms in evaluate.simulated_data.cure_probability."""
-    if surface == 1:
-        eta = 0.15 - 1.00 * x1 + 0.75 * x2
-    elif surface == 2:
-        eta = 0.60 - 1.45 * x1**2 - 1.05 * x2**2 + 0.55 * x1 * x2
-    elif surface == 3:
-        eta = 0.10 + 1.15 * np.sin(np.pi * x1) + 0.80 * np.cos(np.pi * x2)
-    else:
-        raise ValueError(f"Unknown surface={surface}")
-    return expit(eta)
+    """Poisson truth for the declared log-mean simulation, with its calibration."""
+    return cure_probability(
+        x1, x2, surface, design=LOGMEAN_DESIGN, distribution="poisson",
+    )
 
 
 def find_diagnostics_file(*, model, surface, kernel, diagnostics_dir=DIAGNOSTICS_DIR):
@@ -349,6 +338,10 @@ def recovery_field(*, model, kernel, surface, results_dir=RESULTS_DIR):
     predictions = mask_failed_replications(predictions[:, order], path, results_dir)
     x1_grid, x2_grid = np.meshgrid(x_values, y_values, indexing="xy")
     truth = true_cure_surface(surface, x1_grid, x2_grid)
+    if "true_cure_surface" in payload:
+        saved_truth = np.asarray(payload["true_cure_surface"], dtype=float).ravel()[order]
+        if not np.allclose(saved_truth, truth.ravel(), rtol=1e-10, atol=1e-12):
+            raise ValueError(f"{path.name}: saved generating surface differs from logmean_v2; do not mix historical diagnostics.")
     finite = np.isfinite(predictions)
     n_valid = finite.sum(axis=0)
     predictions = np.where(finite, predictions, np.nan)
@@ -536,6 +529,55 @@ def plot_recovery(recovery):
     return figure
 
 
+def export_generating_surfaces(output_dir):
+    """Show count-specific cure geometry and export every calibrated intercept."""
+    import csv
+    from scripts.experiment_utils.artifacts import atomic_write_json
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    laws = (("poisson", None, "Poisson"),
+            ("negative_binomial", .25, "NB, phi = 0.25"),
+            ("negative_binomial", 1., "NB, phi = 1.00"))
+    settings = [simulation_parameters(method, law, phi)
+                for method in range(1, 6) for law, phi, _ in laws]
+    parameters_file = output_dir / "simulation_generation_parameters.csv"
+    with parameters_file.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(settings[0]))
+        writer.writeheader()
+        writer.writerows(settings)
+    atomic_write_json(output_dir / "simulation_protocol.json", simulation_protocol())
+    axis = np.linspace(-1., 1., 81)
+    x1, x2 = np.meshgrid(axis, axis, indexing="xy")
+    with mpl.rc_context(STYLE):
+        figure, axes = plt.subplots(3, 3, figsize=(8.2, 7.5), sharex=True, sharey=True,
+                                    layout="constrained")
+        try:
+            for row, method in enumerate(SURFACES):
+                for col, (law, phi, title) in enumerate(laws):
+                    ax = axes[row, col]
+                    truth = cure_probability(x1, x2, method, design=LOGMEAN_DESIGN,
+                                             distribution=law, phi=phi)
+                    filled = ax.contourf(x1, x2, truth, levels=np.linspace(0., 1., 21),
+                                         cmap="viridis", vmin=0., vmax=1.)
+                    contours = ax.contour(x1, x2, truth, levels=(.25, .5, .6),
+                                          colors="white", linewidths=.7)
+                    ax.clabel(contours, fmt="%.2f", fontsize=6)
+                    if row == 0:
+                        ax.set_title(title)
+                    if col == 0:
+                        ax.set_ylabel(f"{SURFACE_LABELS[method]}\n$x_2$")
+                    if row == 2:
+                        ax.set_xlabel("$x_1$")
+                    ax.set_aspect("equal")
+            figure.colorbar(filled, ax=axes, label="Cure probability", shrink=.85)
+            for suffix in ("pdf", "png"):
+                figure.savefig(output_dir / f"cure-surfaces.{suffix}", dpi=250)
+        finally:
+            plt.close(figure)
+    return parameters_file
+
+
 def main(results_dir=RESULTS_DIR, output_dir=FIGURES_DIR):
     mpl.use("Agg")
     results_dir, output_dir = Path(results_dir), Path(output_dir)
@@ -578,6 +620,7 @@ def main(results_dir=RESULTS_DIR, output_dir=FIGURES_DIR):
     print(f"\n{'=' * 78}\nSAVED\n{'=' * 78}")
     print(pdf_file.resolve())
     print(png_file.resolve())
+    print(export_generating_surfaces(output_dir).resolve())
     return pdf_file, png_file
 
 
@@ -589,7 +632,7 @@ def parse_args():
     )
     parser.add_argument(
         "--output-dir", type=Path, default=FIGURES_DIR,
-        help="Directory for the PDF and PNG figures (default: figures/review).",
+        help="Directory for the PDF and PNG figures (default: figures/review/logmean_v2).",
     )
     return parser.parse_args()
 

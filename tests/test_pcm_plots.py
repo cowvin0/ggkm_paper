@@ -83,7 +83,7 @@ def test_filename_parser_accepts_pcm_spline_output(
 
 @pytest.mark.parametrize("method", [1, 2, 3])
 def test_surface_truth_agrees_with_pcm_generator(method):
-    from evaluate.simulated_data import cure_probability
+    from evaluate.simulated_data import cure_probability, LOGMEAN_DESIGN
     from scripts.recover_cure_surfaces_figure import true_cure_surface
 
     axis = np.linspace(-1.0, 1.0, 11)
@@ -91,7 +91,7 @@ def test_surface_truth_agrees_with_pcm_generator(method):
 
     np.testing.assert_allclose(
         true_cure_surface(method, x1, x2),
-        cure_probability(x1, x2, method),
+        cure_probability(x1, x2, method, design=LOGMEAN_DESIGN, distribution="poisson"),
         rtol=1e-14,
     )
 

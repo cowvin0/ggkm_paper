@@ -1,8 +1,8 @@
 """Plot paired RBF contrasts for the PCM interaction and radial scenarios.
 
 Run this script after the method 4 and 5 PCM experiments have saved their
-replication CSVs in ``data/results``. Figures and the plotted values are written
-to ``figures/review`` relative to the repository, regardless of the working
+replication CSVs in ``data/results/logmean_v2``. Figures and the plotted values
+are written to ``figures/review/logmean_v2`` regardless of the working
 directory. The scenario labels follow the supplied figure specification.
 """
 
@@ -25,8 +25,10 @@ from matplotlib.ticker import MaxNLocator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PROJECT_ROOT / "data" / "results"
-OUTPUT_DIR = PROJECT_ROOT / "figures" / "review"
+if __package__:
+    from .simulation_paths import RESULTS_DIR, FIGURES_DIR as OUTPUT_DIR
+else:
+    from simulation_paths import RESULTS_DIR, FIGURES_DIR as OUTPUT_DIR
 OUTPUT_STEM = (
     OUTPUT_DIR
     / "highdim_rbf_vs_linear_spline_polynomial_paired_differences_with_auc"
@@ -489,11 +491,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--results-dir", type=Path, default=RESULTS_DIR,
-        help="Directory containing PCM replication CSVs (default: data/results).",
+        help="Directory containing PCM replication CSVs (default: data/results/logmean_v2).",
     )
     parser.add_argument(
         "--output-dir", type=Path, default=OUTPUT_DIR,
-        help="Directory for figures and plotted values (default: figures/review).",
+        help="Directory for figures and plotted values (default: figures/review/logmean_v2).",
     )
     args = parser.parse_args()
     main(results_dir=args.results_dir, output_dir=args.output_dir)

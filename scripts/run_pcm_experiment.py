@@ -2,7 +2,11 @@
 
 import os
 import time
-from pathlib import Path
+import json
+
+from evaluate.simulated_data import LOGMEAN_DESIGN, simulation_parameters, simulation_protocol
+from scripts.simulation_paths import RESULTS_DIR
+from scripts.experiment_utils.artifacts import atomic_write_json
 
 from evaluate.cross_validation import (
     monte_carlo_pcm,
@@ -72,7 +76,8 @@ OUTER_GRID_POINTS = 36
 MASTER_SEED = 20260817
 
 BINOMIAL_K = 2
-OUTPUT_DIR = Path("data/results")
+SIMULATION_DESIGN = LOGMEAN_DESIGN
+OUTPUT_DIR = RESULTS_DIR
 
 
 def parameter_grid(model_name, kernel):
@@ -171,6 +176,7 @@ def run_experiment(
         random_state=MASTER_SEED,
         return_diagnostics=True,
         surface_grid_points=41,
+        simulation_design=SIMULATION_DESIGN,
     )
 
 
@@ -203,6 +209,22 @@ def main():
     generating_distribution = exp["generating_distribution"]
     generating_phi = exp["generating_phi"]
     kernel = exp["kernel"]
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    protocol = simulation_protocol()
+    protocol_path = OUTPUT_DIR / "simulation_protocol.json"
+    if protocol_path.exists():
+        if json.loads(protocol_path.read_text()).get("protocol_id") != protocol["protocol_id"]:
+            raise ValueError("Results directory contains a different generation protocol; use a fresh directory.")
+    else:
+        atomic_write_json(protocol_path, protocol)
+    parameters = simulation_parameters(method, generating_distribution, generating_phi)
+    atomic_write_json(
+        OUTPUT_DIR / "generation" / f"method{method}_{generating_name}.json",
+        {**parameters, "protocol_id": protocol["protocol_id"]},
+    )
+    print(f"Simulation design: {SIMULATION_DESIGN}; protocol: {protocol['protocol_id']}", flush=True)
+    print(json.dumps(parameters, sort_keys=True), flush=True)
 
     reporting.print_pcm_start(
         task_id=task_id,

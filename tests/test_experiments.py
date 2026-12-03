@@ -94,6 +94,8 @@ def test_simulation_entrypoint_fits_relocated_spline_models(
 
     assert results["status"].tolist() == ["ok"], results["error"].tolist()
     assert results["model"].tolist() == [model_name]
+    assert results["simulation_design"].tolist() == [script.SIMULATION_DESIGN]
+    assert results["generation_protocol_id"].str.len().eq(64).all()
     assert results["n_iter"].tolist() == [1]
     assert np.all(np.isfinite(results["best_inner_ibs"]))
     assert np.all(np.isfinite(results["test_ibs"]))

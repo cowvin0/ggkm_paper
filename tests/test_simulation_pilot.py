@@ -147,6 +147,7 @@ def test_runner_forwards_final_fit_settings_and_retains_every_attempt(monkeypatc
         "inner_grid_points": pcm.INNER_GRID_POINTS, "outer_grid_points": pcm.OUTER_GRID_POINTS,
         "random_state": pilot.PILOT_MASTER_SEED, "return_diagnostics": False,
         "surface_grid_points": 41,
+        "simulation_design": pcm.SIMULATION_DESIGN,
     }
     saved = pd.read_csv(csv_path)
     assert saved["replication"].tolist() == list(range(5))

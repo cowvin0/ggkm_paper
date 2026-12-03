@@ -29,10 +29,12 @@ import pandas as pd
 from scripts import run_pcm_experiment as pcm
 from scripts.experiment_utils.artifacts import atomic_write_json
 from scripts.table_utils.data import ALL_METHODS, PRIMARY_SCENARIOS, Method, Scenario
+from scripts.simulation_paths import PILOT_DIR
+from evaluate.simulated_data import simulation_protocol
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_DIR = PROJECT_ROOT / "data" / "pilot_results" / "primary"
+OUTPUT_DIR = PILOT_DIR
 PILOT_REPLICATIONS = 5
 PILOT_MASTER_SEED = 20260818
 SCHEMA_VERSION = 1
@@ -99,10 +101,12 @@ def build_pilot_design(*, replications=PILOT_REPLICATIONS, seed=PILOT_MASTER_SEE
         "evaluate/simulated_data.py", "evaluate/metrics.py",
         "models/gg_primal.py", "models/splines.py",
         "scripts/experiment_utils/models.py", "scripts/run_simulation_pilot.py",
+        "scripts/run_pcm_experiment.py", "scripts/simulation_paths.py",
     )
     design = {
         "schema_version": SCHEMA_VERSION,
         "study": "primary-simulation-pilot",
+        "generation_protocol": simulation_protocol(),
         "replications": replications,
         "master_seed": seed,
         "final_master_seed": pcm.MASTER_SEED,
@@ -214,6 +218,7 @@ def run_cell(cell, *, design, output_dir, overwrite=False):
         n_inner_splits=design["n_inner_splits"], inner_grid_points=design["inner_grid_points"],
         outer_grid_points=design["outer_grid_points"], random_state=design["master_seed"],
         return_diagnostics=False, surface_grid_points=design["surface_grid_points"],
+        simulation_design=design["generation_protocol"]["simulation_design"],
     )
     ids = pd.to_numeric(results["replication"], errors="raise").sort_values().tolist()
     if ids != list(range(design["replications"])):

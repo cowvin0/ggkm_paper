@@ -1,7 +1,7 @@
 """Plot paired PCM comparisons for linear, quadratic, and periodic cure surfaces.
 
-Read replication CSVs written by ``run_pcm_experiment.py`` from ``data/results``
-and save the figure, paired summary, and input-file audit to ``figures/review``.
+Read replication CSVs from ``data/results/logmean_v2`` and save the figure,
+paired summary, and input-file audit to ``figures/review/logmean_v2``.
 Paths are resolved from this repository, independently of the working directory.
 """
 
@@ -23,8 +23,10 @@ from matplotlib.lines import Line2D
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PROJECT_ROOT / "data" / "results"
-OUTPUT_DIR = PROJECT_ROOT / "figures" / "review"
+if __package__:
+    from .simulation_paths import RESULTS_DIR, FIGURES_DIR as OUTPUT_DIR
+else:
+    from simulation_paths import RESULTS_DIR, FIGURES_DIR as OUTPUT_DIR
 OUTPUT_STEM = OUTPUT_DIR / "simulation_rbf_paired_differences_with_auc"
 PAIRED_OUTPUT = OUTPUT_DIR / "simulation_rbf_paired_summary_with_auc.csv"
 AUDIT_OUTPUT = OUTPUT_DIR / "simulation_rbf_paired_file_audit_with_auc.csv"
@@ -457,11 +459,11 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--results-dir", type=Path, default=RESULTS_DIR,
-        help="Directory containing PCM replication CSVs (default: repository data/results).",
+        help="Directory containing PCM replication CSVs (default: data/results/logmean_v2).",
     )
     parser.add_argument(
         "--output-dir", type=Path, default=OUTPUT_DIR,
-        help="Figure and CSV destination (default: repository figures/review).",
+        help="Figure and CSV destination (default: figures/review/logmean_v2).",
     )
     args = parser.parse_args(argv)
     output_stem = args.output_dir / OUTPUT_STEM.name

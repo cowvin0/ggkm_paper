@@ -1,5 +1,12 @@
 # Experiment scripts
 
+The primary and higher-dimensional simulation rerun uses the corrected
+`logmean_v2` generator. Its results, pilot, figures, and tables are stored in
+`data/results/logmean_v2/`, `data/pilot_results/logmean_v2/`,
+`figures/review/logmean_v2/`, and `sections/generated/logmean_v2/`.
+See [the generation design and rerun command](../pbs_jobs/README.md#corrected-simulation-rerun-logmean_v2).
+Historical simulation exports and clinical defaults are preserved.
+
 Use [run_workflow.py](run_workflow.py) to run all experiments, figures, and tables
 through one entry point. Choose `--mode cluster` to submit the PBS jobs with
 dependencies, or `--mode local` to execute the same routines sequentially. Add
@@ -112,8 +119,8 @@ allocation can differ.
 ## PCM review figures
 
 The plotting scripts read saved PCM experiment outputs; they do not rerun model
-fitting. Their default input is the repository's `data/results/` directory, and
-all figures and CSV summaries are saved in `figures/review/`. Paths are anchored
+fitting. Their default input is `data/results/logmean_v2/`, and
+all figures and CSV summaries are saved in `figures/review/logmean_v2/`. Paths are anchored
 to the repository, so they also work when launched from another directory.
 
 Run these commands from the repository root on the cluster after the required
@@ -129,7 +136,7 @@ python scripts/recover_cure_surfaces_figure.py
 | --- | --- |
 | `create_paired_plot_1_2_3_methods.py` | Replication CSVs for methods 1–3 (linear, quadratic, periodic); saves `simulation_rbf_paired_differences_with_auc.{pdf,png,svg}`, a paired summary CSV, and a file audit CSV |
 | `create_paired_plot_interaction_quadratic_surfaces.py` | Replication CSVs for methods 4–5 (interaction and radial, as in the supplied code); saves `highdim_rbf_vs_linear_spline_polynomial_paired_differences_with_auc.{pdf,png,svg,csv}` |
-| `recover_cure_surfaces_figure.py` | Diagnostic NPZ archives in `data/results/diagnostics/` for Poisson-generated data, `n=600`, methods 1–3, and the linear/spline/polynomial/RBF Poisson models; saves `simulation_cure_surface_recovery.{pdf,png}` |
+| `recover_cure_surfaces_figure.py` | Diagnostic NPZ archives in `data/results/logmean_v2/diagnostics/` for Poisson-generated data, `n=600`, methods 1–3, and the linear/spline/polynomial/RBF Poisson models; saves recovery plots, count-specific generating surfaces, and calibrated intercepts |
 
 Both paired plots compare RBF GG-KM against linear GG-KM, additive splines, and
 polynomial GG-KM for the Poisson and negative-binomial count laws. They use the
@@ -156,8 +163,8 @@ Regenerate all eleven simulation and high-dimensional LaTeX files on the cluster
 python scripts/create_simulation_tables.py
 ```
 
-The command reads `replications_task*.csv` from the repository's `data/results/`
-and replaces these files in `sections/generated/`, keeping the table labels and
+The command reads `replications_task*.csv` from `data/results/logmean_v2/`
+and writes these files in `sections/generated/logmean_v2/`, keeping the table labels and
 layouts used by the manuscript:
 
 - `simulation-best-table.tex` and `highdim-best-table.tex`

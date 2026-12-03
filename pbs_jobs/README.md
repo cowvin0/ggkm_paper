@@ -1,10 +1,63 @@
 # Experiment, figure, and table jobs
 
+## Corrected simulation rerun: `logmean_v2`
+
+The simulation jobs now use the count-specific cure links
+`p_c = exp(-exp(-g))` for Poisson and
+`p_c = (1 + phi * exp(-g))**(-1/phi)` for negative-binomial counts.
+Thus `log(theta) = -g`: the linear scenario is log-linear under every
+generating count law, and the quadratic and interaction scenarios have
+quadratic log-means. Periodic and radial structures are also preserved.
+This specifies the true predictor family; penalized estimates and finite
+spline or RBF approximations need not recover it exactly.
+
+Only the score intercept changes between count laws. Bisection on 200,000
+fixed independent Uniform(-1, 1) covariate rows (seed 20260901) matches the
+historical logistic mean on that calibration sample for scenarios 1–3
+(approximately 0.5332, 0.4480, and 0.5215), and a mean cure of 0.45 for
+scenarios 4–5. Calibration never uses pilot, training, or test subjects.
+Individual cure probabilities differ between count laws; their calibrated
+means and level-set geometries are controlled.
+
+Submit only the corrected simulations, including a fresh independent pilot:
+
+```bash
+python scripts/run_workflow.py --mode cluster --datasets simulation --stage all
+```
+
+Add `--dry-run` to preview submission. The existing PBS files, task ordering,
+tuning grids, 250 final replications, latency, censoring, and scoring protocol
+are retained. The pilot gate checks the new design's precision before releasing
+the final array; historical pilot reports cannot validate this rerun.
+
+All corrected simulation defaults are isolated from the historical outputs:
+
+| Artifact | Directory |
+| --- | --- |
+| Pilot and precision report | `data/pilot_results/logmean_v2/` |
+| Replications, summaries, and diagnostics | `data/results/logmean_v2/` |
+| Figures | `figures/review/logmean_v2/` |
+| LaTeX tables | `sections/generated/logmean_v2/` |
+
+The results directory records `simulation_protocol.json` and calibrated
+parameters in `generation/method*_*.json`. Figure postprocessing also exports
+`simulation_generation_parameters.csv` (all 15 mechanisms/count laws) and
+`cure-surfaces.pdf` (three primary geometries by three generating count laws).
+CSV rows and NPZ diagnostics identify their generation design and protocol.
+Manual calls to `simulate_pcm` or `cure_probability` must pass
+`design="logmean_v2"` to select the corrected generator; their default remains
+`logit_v1` for compatibility with the separate robustness studies.
+The manuscript and its historical tables/figures are not overwritten; use the
+new exports when updating results after the rerun. Existing robustness studies
+continue to use the historical logistic cure targets.
+
+## Workflow reference
+
 Use [the workflow launcher](../scripts/run_workflow.py) from the repository root to
 choose local execution or PBS submission. The launcher connects each dataset's
-figure and table jobs to its experiment array. The figure jobs save to
-`figures/review/`; the table jobs replace the corresponding files in
-`sections/generated/`.
+figure and table jobs to its experiment array. Clinical figure jobs save to
+`figures/review/` and clinical tables to `sections/generated/`;
+the simulation jobs use the isolated `logmean_v2/` subdirectories above.
 
 The simulation workflow first runs a separate diagnostic pilot and checks its
 projected Monte Carlo precision before starting the final simulation array.
@@ -12,7 +65,7 @@ The pilot uses five planned replicates in each of 324 cells (18 primary
 scenarios crossed with the 18 reported model configurations). Its samples and
 outputs are separate from the final 250-replicate experiment.
 Raw pilot replications, their recorded design and checksums, and the CSV, JSON,
-and text precision reports are saved in `data/pilot_results/primary/`. The
+and text precision reports are saved in `data/pilot_results/logmean_v2/`. The
 reported standard deviations and projected errors come from the newly run
 pilot; historical numbers in the manuscript are not imposed on its results.
 

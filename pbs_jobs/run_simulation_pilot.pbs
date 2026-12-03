@@ -1,5 +1,6 @@
 #!/bin/bash
 #PBS -N simulation_pilot
+# Independent logmean_v2 pilot; historical pilot reports are not reused.
 # 3 generators x 2 target sample sizes x 3 primary methods x 18 reported configurations.
 # Five pilot replications per task; saved separately from the final simulation.
 #PBS -J 0-323

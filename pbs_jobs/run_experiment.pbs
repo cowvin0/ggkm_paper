@@ -1,5 +1,6 @@
 #!/bin/bash
 #PBS -N pcm_monte_carlo
+# Corrected logmean_v2 generator; outputs: data/results/logmean_v2/.
 # 3 generators x 2 sample sizes x 5 methods x (4 kernel models x 7 kernels + 4 other models).
 #PBS -J 0-959
 #PBS -l select=1:ncpus=4:mem=16gb

@@ -1,8 +1,8 @@
 """Regenerate the nine simulation LaTeX tables from PCM replication CSVs.
 
 Run on the cluster after the PCM experiments have finished. The default input
-is this repository's data/results directory; the default destination replaces
-the corresponding tables in sections/generated. No models are fitted.
+is this repository's data/results/logmean_v2 directory; the default destination
+is sections/generated/logmean_v2. No historical tables are replaced or models fitted.
 """
 
 from __future__ import annotations
@@ -25,8 +25,10 @@ else:
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PROJECT_ROOT / "data" / "results"
-OUTPUT_DIR = PROJECT_ROOT / "sections" / "generated"
+if __package__:
+    from .simulation_paths import RESULTS_DIR, TABLES_DIR as OUTPUT_DIR
+else:
+    from simulation_paths import RESULTS_DIR, TABLES_DIR as OUTPUT_DIR
 
 
 def validate_replications(results, scenarios, planned_replications=None):
@@ -137,11 +139,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--results-dir", type=Path, default=RESULTS_DIR,
-        help="Directory containing PCM replications_task*.csv files (default: data/results).",
+        help="Directory containing PCM replications_task*.csv files (default: data/results/logmean_v2).",
     )
     parser.add_argument(
         "--output-dir", type=Path, default=OUTPUT_DIR,
-        help="Directory for the eleven .tex files (default: sections/generated).",
+        help="Directory for the eleven .tex files (default: sections/generated/logmean_v2).",
     )
     parser.add_argument(
         "--planned-replications", type=int, default=None,

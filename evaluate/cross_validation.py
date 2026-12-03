@@ -14,7 +14,10 @@ from evaluate.optuna_utils import (
     _suggest_kernel_ranges,
     _kernel_ranges_from_best_params,
 )
-from evaluate.simulated_data import simulate_pcm, cure_probability
+from evaluate.simulated_data import (
+    simulate_pcm, cure_probability, latent_linear_predictor, LEGACY_DESIGN,
+    LOGMEAN_DESIGN, simulation_parameters, simulation_protocol,
+)
 from evaluate.util_cross_validation import (
     _make_evaluation_grid,
     _build_estimator,
@@ -34,6 +37,7 @@ def _true_pcm_survival(
     a=1.6,
     d=1.3,
     p=1.1,
+    simulation_design=LEGACY_DESIGN,
 ):
     x1 = X_raw[:, 0]
     x2 = X_raw[:, 1]
@@ -51,6 +55,9 @@ def _true_pcm_survival(
         method=method,
         x3=x3,
         x4=x4,
+        design=simulation_design,
+        distribution=generating_distribution,
+        phi=generating_phi,
     )
 
     F = gengamma.cdf(
@@ -62,6 +69,11 @@ def _true_pcm_survival(
 
     if generating_distribution == "poisson":
         theta = -np.log(p_cure)
+        if simulation_design == LOGMEAN_DESIGN:
+            theta = np.exp(latent_linear_predictor(
+                x1, x2, method, x3, x4, distribution=generating_distribution,
+                phi=generating_phi,
+            ))
 
         return np.exp(-theta[:, None] * F[None, :])
 
@@ -69,6 +81,10 @@ def _true_pcm_survival(
         phi = generating_phi
 
         theta = (p_cure ** (-phi) - 1.0) / phi
+        if simulation_design == LOGMEAN_DESIGN:
+            theta = np.exp(latent_linear_predictor(
+                x1, x2, method, x3, x4, distribution=generating_distribution, phi=phi,
+            ))
 
         return (1.0 + phi * theta[:, None] * F[None, :]) ** (-1.0 / phi)
 
@@ -1387,6 +1403,7 @@ def monte_carlo_pcm(
     random_state=20260817,
     return_diagnostics=False,
     surface_grid_points=41,
+    simulation_design=LEGACY_DESIGN,
 ):
     if parameter_grid is None:
         parameter_grid = [{}]
@@ -1413,6 +1430,15 @@ def monte_carlo_pcm(
 
     if generating_distribution not in distribution_codes:
         raise ValueError("unsupported generating distribution")
+
+    generation_metadata = {"simulation_design": simulation_design}
+    if simulation_design == LOGMEAN_DESIGN:
+        generation_metadata.update(simulation_parameters(
+            method, generating_distribution, generating_phi,
+        ))
+        generation_metadata["protocol_id"] = simulation_protocol()["protocol_id"]
+    elif simulation_design != LEGACY_DESIGN:
+        raise ValueError(f"Unknown simulation design: {simulation_design!r}.")
 
     if method in {1, 2, 3}:
         covariate_columns = [
@@ -1465,6 +1491,9 @@ def monte_carlo_pcm(
             x1=X_surface_raw[:, 0],
             x2=X_surface_raw[:, 1],
             method=method,
+            design=simulation_design,
+            distribution=generating_distribution,
+            phi=generating_phi,
         )
 
         true_cure_surface = np.asarray(
@@ -1541,6 +1570,7 @@ def monte_carlo_pcm(
                 K_bin=generating_K_bin,
                 censor_mean=3.5,
                 seed=generation_seed,
+                design=simulation_design,
             )
 
             X = data[covariate_columns].to_numpy(
@@ -1647,6 +1677,7 @@ def monte_carlo_pcm(
                 a=1.6,
                 d=1.3,
                 p=1.1,
+                simulation_design=simulation_design,
             )
 
             true_survival = np.asarray(
@@ -1991,12 +2022,19 @@ def monte_carlo_pcm(
 
     results = pd.DataFrame(rows)
 
+    results["simulation_design"] = simulation_design
+    if simulation_design == LOGMEAN_DESIGN:
+        results["generation_protocol_id"] = generation_metadata["protocol_id"]
+        results["generating_eta_intercept"] = generation_metadata["eta_intercept"]
+        results["target_mean_cure"] = generation_metadata["target_mean_cure"]
+
     if not return_diagnostics:
         return results
 
     successful_count = len(diagnostic_replication)
 
     diagnostics = {
+        "generation_metadata": np.asarray(json.dumps(generation_metadata, sort_keys=True)),
         "replication": np.asarray(
             diagnostic_replication,
             dtype=np.int32,

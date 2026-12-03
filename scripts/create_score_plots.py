@@ -123,10 +123,14 @@ def generate_clinical_score_plots(dataset, *, results_dir=None, output_dir=OUTPU
     return (*paths, values_path)
 
 
-def generate_simulation_score_plots(*, results_dir=None, output_dir=OUTPUT_DIR):
+def generate_simulation_score_plots(*, results_dir=None, output_dir=None):
     """Export primary and higher-dimensional paired contrasts for each metric."""
     from scripts import create_paired_plot_1_2_3_methods as primary
     from scripts import create_paired_plot_interaction_quadratic_surfaces as highdim
+    from scripts.simulation_paths import FIGURES_DIR
+
+    if output_dir is None:
+        output_dir = FIGURES_DIR
 
     directory = Path(results_dir) if results_dir is not None else primary.RESULTS_DIR
     primary_metrics = (
@@ -172,14 +176,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=DATASETS, required=True)
     parser.add_argument("--results-dir", type=Path)
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.dataset == "simulation":
             paths = generate_simulation_score_plots(results_dir=args.results_dir, output_dir=args.output_dir)
         else:
             paths = generate_clinical_score_plots(
-                args.dataset, results_dir=args.results_dir, output_dir=args.output_dir,
+                args.dataset, results_dir=args.results_dir, output_dir=args.output_dir or OUTPUT_DIR,
             )
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         parser.exit(2, f"Error: {error}\n")
