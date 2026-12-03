@@ -26,9 +26,26 @@ python scripts/run_workflow.py --mode cluster --datasets simulation --stage all
 ```
 
 Add `--dry-run` to preview submission. The existing PBS files, task ordering,
-tuning grids, 250 final replications, latency, censoring, and scoring protocol
+tuning grids, latency, censoring, and scoring protocol
 are retained. The pilot gate checks the new design's precision before releasing
 the final array; historical pilot reports cannot validate this rerun.
+
+The final allocation now defaults to **254 replications**, following the
+completed logmean_v2 pilot (IBS required 254; cure MSE required 86). The final
+worker is `scripts.run_pcm_final`; the pilot-fingerprinted fitting engine stays
+unchanged, so the existing pilot and its checksums can be reused.
+
+To reassess the completed pilot, without fitting any pilot observations again:
+
+```bash
+export GGKM_SIMULATION_REPLICATIONS=254
+python -m scripts.summarize_simulation_pilot
+```
+
+The same variable controls final workers and is exported by the workflow
+launcher. Direct `qsub` calls must include it in `-v` when overriding the
+default. Final workers require a current, ready pilot report for that exact
+count and record the allocation in `data/results/logmean_v2/final_allocation.json`.
 
 All corrected simulation defaults are isolated from the historical outputs:
 
@@ -63,7 +80,7 @@ The simulation workflow first runs a separate diagnostic pilot and checks its
 projected Monte Carlo precision before starting the final simulation array.
 The pilot uses five planned replicates in each of 324 cells (18 primary
 scenarios crossed with the 18 reported model configurations). Its samples and
-outputs are separate from the final 250-replicate experiment.
+outputs are separate from the final experiment.
 Raw pilot replications, their recorded design and checksums, and the CSV, JSON,
 and text precision reports are saved in `data/pilot_results/logmean_v2/`. The
 reported standard deviations and projected errors come from the newly run
@@ -79,7 +96,7 @@ pilot; historical numbers in the manuscript are not imposed on its results.
 
 The additional simulation jobs are `run_simulation_pilot.pbs` (array 0–323) and
 `summarize_simulation_pilot.pbs`. The summary checks that every pilot cell has
-at least four successful replicates and that 250 final replicates satisfy the
+at least four successful replicates and that the configured final count satisfies the
 IBS and cure-probability MSE precision targets. A failed check stops the final
 simulation from starting; it does not change the final replication count.
 

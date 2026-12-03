@@ -226,10 +226,10 @@ def test_summary_reports_raw_cure_mse_and_writes_all_three_reports(monkeypatch, 
 
     assert report["ready_for_final"]
     assert report["n_complete_cells"] == report["n_expected_cells"] == 2
-    assert report["final_replications"] == 250
+    assert report["final_replications"] == summary.configured_final_replications()
     assert report["metrics"]["cure_mse"]["max_sd"] == pytest.approx(np.std([0.020, 0.030, 0.015, 0.025], ddof=1))
     assert report["metrics"]["test_ibs"]["max_sd"] == pytest.approx(np.std([0.20, 0.21, 0.19, 0.205], ddof=1))
-    assert report["metrics"]["test_auc"]["projected_mcse"] == pytest.approx(np.std([0.70, 0.71, 0.69, 0.705], ddof=1) / np.sqrt(250))
+    assert report["metrics"]["test_auc"]["projected_mcse"] == pytest.approx(np.std([0.70, 0.71, 0.69, 0.705], ddof=1) / np.sqrt(report["final_replications"]))
     assert report["metrics"]["test_auc"]["required_replications"] is None
     assert report["allocation_metrics"] == ["test_ibs", "cure_mse"]
     assert sorted(path.name for path in report_dir.iterdir()) == [

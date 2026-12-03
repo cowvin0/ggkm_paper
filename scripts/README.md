@@ -22,6 +22,9 @@ ordering, and execution logic:
 - `run_fosp_melanoma_experiment.py`: FOSP melanoma repeated holdouts with
   cross-fitted survival target encoding for categorical predictors.
 - `run_pcm_experiment.py`: simulated PCM experiments.
+- `run_pcm_final.py`: final simulation worker (default 254 replications,
+  configurable with `GGKM_SIMULATION_REPLICATIONS`), preserving the completed
+  pilot's source identity. This is the simulation entry point used by PBS.
 - `run_latent_robustness_experiment.py`: paired latent-count misspecification
   experiments and an independent pilot; see the [study workflow](../pbs_jobs/README.md#latent-count-misspecification-study).
 - `preprocessing.py`: dataset preprocessors and feature encoders.
@@ -84,13 +87,13 @@ with `ddof=1`. The report takes the largest cell standard deviation and computes
 `ceil((maximum_sd / target_mcse)**2)`, using targets **0.003 for IBS** and
 **0.005 for cure-probability MSE**. It uses `cure_mse` directly. Cure AUC has a
 projected MCSE but does not determine the required allocation. Projections use
-the current final replication count, initially 250; the pilot never changes it
+the configured final replication count (default 254); the pilot never changes it
 automatically or rounds its requirement to a convenient study size.
 
 Every cell must contain all five attempted replication IDs and at least four
 successful, finite values for each reported metric. Missing or insufficient
 cells produce an incomplete report. Mismatched cell identities, shared seeds,
-checksums, or study metadata are rejected. If the data are incomplete or 250
+checksums, or study metadata are rejected. If the data are incomplete or the configured
 replications do not meet the IBS/MSE targets, the summary exits unsuccessfully
 and prevents the dependent final simulation from starting. Inspect the report
 and choose the final allocation explicitly before proceeding.
@@ -180,7 +183,7 @@ For a different input directory or a separate output directory:
 python scripts/create_simulation_tables.py \
   --results-dir /path/to/results \
   --output-dir /path/to/generated-tables \
-  --planned-replications 250
+  --planned-replications 254
 ```
 
 The replication count is inferred from the CSVs unless

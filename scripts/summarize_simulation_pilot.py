@@ -12,8 +12,8 @@ if __package__ in (None, ""):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import run_pcm_experiment as pcm
 from scripts import run_simulation_pilot as pilot
+from scripts.run_pcm_final import final_replications as configured_final_replications
 from scripts.experiment_utils.artifacts import atomic_write_json
 from scripts.pilot_utils import summarize_pilot_cells
 
@@ -40,7 +40,7 @@ def generate_report(
     cells, report = summarize_pilot_cells(
         design["cells"], frames,
         planned_replications=design["replications"], minimum_successful=minimum_successful,
-        final_replications=pcm.N_REPLICATIONS if final_replications is None else final_replications,
+        final_replications=configured_final_replications() if final_replications is None else final_replications,
         ibs_target=ibs_target, cure_mse_target=cure_mse_target,
     )
     report.update(
@@ -93,7 +93,7 @@ def main(argv=None):
     parser.add_argument("--results-dir", type=Path, default=pilot.OUTPUT_DIR)
     parser.add_argument("--output-dir", type=Path, help="Default: the pilot results directory.")
     parser.add_argument("--minimum-successful", type=int, default=4)
-    parser.add_argument("--final-replications", type=int, default=None, help="Default: the current final PCM experiment count.")
+    parser.add_argument("--final-replications", type=int, default=None, help="Default: GGKM_SIMULATION_REPLICATIONS, or 254.")
     parser.add_argument("--ibs-target", type=float, default=0.003)
     parser.add_argument("--cure-mse-target", type=float, default=0.005)
     args = parser.parse_args(argv)

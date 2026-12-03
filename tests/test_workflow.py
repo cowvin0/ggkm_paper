@@ -158,7 +158,7 @@ def test_local_complete_dataset_runs_each_task_before_figures_and_tables(fake_co
     assert [event["argv"][2] for event in events] == [
         "scripts.run_simulation_pilot", "scripts.run_simulation_pilot",
         "scripts.summarize_simulation_pilot",
-        "scripts.run_pcm_experiment", "scripts.run_pcm_experiment",
+        "scripts.run_pcm_final", "scripts.run_pcm_final",
         "scripts.create_paired_plot_1_2_3_methods",
         "scripts.create_paired_plot_interaction_quadratic_surfaces",
         "scripts.recover_cure_surfaces_figure",
@@ -339,7 +339,7 @@ def test_pbs_worker_uses_only_the_scheduler_selected_experiment_task(fake_comman
     assert process.returncode == 0, process.stderr
     events = _modules(fake)
     assert len(events) == 1
-    assert events[0]["argv"][2] == "scripts.run_pcm_experiment"
+    assert events[0]["argv"][2] == "scripts.run_pcm_final"
     assert events[0]["index"] == "7"
     assert _events(fake["calls"]) == events
     assert not fake["logs"].exists()
@@ -375,7 +375,7 @@ def test_pbs_worker_dry_run_does_not_execute_a_module(fake_commands):
     process = _with_fake_python(fake, "--run-job", "simulation-experiments", "--dry-run")
 
     assert process.returncode == 0, process.stderr
-    assert "scripts.run_pcm_experiment" in process.stdout
+    assert "scripts.run_pcm_final" in process.stdout
     assert _events(fake["calls"]) == []
     assert not fake["logs"].exists()
 
@@ -457,7 +457,7 @@ def test_experiments_stage_includes_pilot_and_validation_without_figures_or_tabl
     assert [event["argv"][2] for event in _modules(fake)] == [
         "scripts.run_simulation_pilot", "scripts.run_simulation_pilot",
         "scripts.summarize_simulation_pilot",
-        "scripts.run_pcm_experiment", "scripts.run_pcm_experiment",
+        "scripts.run_pcm_final", "scripts.run_pcm_final",
     ]
 
 

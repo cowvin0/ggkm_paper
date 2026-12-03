@@ -45,7 +45,7 @@ _COMMANDS = {
     "simulation": {
         "pilot": (("scripts.run_simulation_pilot",),),
         "pilot-summary": (("scripts.summarize_simulation_pilot",),),
-        "experiments": (("scripts.run_pcm_experiment",),),
+        "experiments": (("scripts.run_pcm_final",),),
         "figures": (
             ("scripts.create_paired_plot_1_2_3_methods",),
             ("scripts.create_paired_plot_interaction_quadratic_surfaces",),
