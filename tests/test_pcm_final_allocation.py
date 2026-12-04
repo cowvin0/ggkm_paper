@@ -1,6 +1,8 @@
 """Final allocation can change without invalidating the independent pilot."""
 
+import errno
 import json
+from pathlib import Path
 
 import pytest
 
@@ -65,6 +67,84 @@ def test_different_final_counts_cannot_mix_in_one_output_directory(approved):
     record["final_replications"] = 250
     path.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="different allocation"):
+        final.validate_allocation(254)
+
+
+def test_matching_allocation_is_not_replaced_by_another_worker(monkeypatch, approved):
+    final.validate_allocation(254)
+    path = final.pcm.OUTPUT_DIR / "final_allocation.json"
+    before = path.read_bytes()
+    monkeypatch.setattr(final, "atomic_write_json", lambda *args: pytest.fail("Allocation was rewritten"))
+    final.validate_allocation(254)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("target", ["pilot", "allocation"])
+def test_transient_stale_handle_is_reopened_before_starting_the_fit(monkeypatch, approved, target):
+    final.validate_allocation(254)
+    path = approved[0] if target == "pilot" else final.pcm.OUTPUT_DIR / "final_allocation.json"
+    original_read = Path.read_text
+    attempts = []
+    delays = []
+    fits = []
+
+    def read_text(candidate, *args, **kwargs):
+        if candidate == path:
+            attempts.append(candidate)
+            if len(attempts) <= 2:
+                raise OSError(errno.ESTALE, "Stale file handle")
+        return original_read(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(final.time, "sleep", delays.append)
+    monkeypatch.setattr(final.pcm, "main", lambda: fits.append(True))
+    final.main()
+    assert len(attempts) == 3
+    assert delays == [0.2, 0.4]
+    assert fits == [True]
+
+
+def test_persistent_stale_handle_stops_after_bounded_retries(monkeypatch, approved):
+    final.validate_allocation(254)
+    path = final.pcm.OUTPUT_DIR / "final_allocation.json"
+    original_read = Path.read_text
+    attempts = []
+    delays = []
+
+    def read_text(candidate, *args, **kwargs):
+        if candidate == path:
+            attempts.append(candidate)
+            raise OSError(errno.ESTALE, "Stale file handle")
+        return original_read(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(final.time, "sleep", delays.append)
+    monkeypatch.setattr(final.pcm, "main", lambda: pytest.fail("Fit started without allocation validation"))
+    with pytest.raises(OSError) as raised:
+        final.main()
+    assert raised.value.errno == errno.ESTALE
+    assert len(attempts) == final.STALE_FILE_ATTEMPTS
+    assert len(delays) == final.STALE_FILE_ATTEMPTS - 1
+
+
+def test_other_filesystem_errors_are_not_retried(monkeypatch, approved):
+    def unavailable(_count):
+        raise OSError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(final, "_validate_allocation_once", unavailable)
+    monkeypatch.setattr(final.time, "sleep", lambda _: pytest.fail("Unexpected retry"))
+    with pytest.raises(OSError) as raised:
+        final.validate_allocation(254)
+    assert raised.value.errno == errno.EACCES
+
+
+def test_corrupt_allocation_is_not_retried_or_overwritten(monkeypatch, approved):
+    final.validate_allocation(254)
+    path = final.pcm.OUTPUT_DIR / "final_allocation.json"
+    path.write_text('{"final_replications":')
+    monkeypatch.setattr(final.time, "sleep", lambda _: pytest.fail("Unexpected retry"))
+    monkeypatch.setattr(final, "atomic_write_json", lambda *args: pytest.fail("Corrupt allocation was overwritten"))
+    with pytest.raises(json.JSONDecodeError):
         final.validate_allocation(254)
 
 
